@@ -1,0 +1,151 @@
+Sub CATMain()
+
+Dim osel As Selection
+Dim selectedProduct As Product
+Dim selectedObject As Object
+Dim numberOfChildren As Integer
+Dim partNumbersArray As Variant
+Dim dummyVar As Variant
+Dim i As Integer
+
+Set osel = CATIA.ActiveDocument.Selection
+Set selectedObject = osel.Item(1).Value
+
+'check the is a product that is selected
+If TypeName(selectedObject) = "Product" Then
+    Set selectedProduct = selectedObject
+Else
+    MsgBox "The selected object isn't a Product."
+    Exit Sub
+End If
+
+selectedProduct.ApplyWorkMode DEFAULT
+'get PNs list
+partNumbersArray = getChildPartNumbers(selectedProduct)
+'naming clear
+dummyVar = preRenameInstances(selectedProduct)
+'rename each instance
+For i = 1 To UBound(partNumbersArray)
+    dummyVar = renameInstances(selectedProduct, CStr(partNumbersArray(i)))
+Next
+
+MsgBox ("Done!")
+Exit Sub
+
+'error handling for the unknown
+errorJump:
+MsgBox ("error termination!")
+
+End Sub
+
+Public Function getChildPartNumbers(ByRef parentProduct As Product) As Variant
+'get an array of the PNs of a selected product.
+Dim childrenCount As Integer
+Dim parentProducts As Products
+ReDim childrenArray(0) As String
+Dim childPartDocument As Part
+Dim childProductDocument As Product
+Dim childName As String
+Dim childType As String
+Dim i As Integer
+Dim partNumbersCount As Integer
+
+Set parentProducts = parentProduct.Products
+childrenCount = parentProducts.Count
+
+If childrenCount = 0 Then
+    Exit Function
+End If
+partNumbersCount = 0
+For i = 1 To childrenCount
+    childType = TypeName(parentProducts.Item(i))
+    
+    Select Case childType
+        Case "Part"
+            Set childPartDocument = parentProducts.Item(i)
+            childName = childPartDocument.PartNumber
+            If isStringInArray(childName, childrenArray, 1) = False Then
+                partNumbersCount = partNumbersCount + 1
+                ReDim Preserve childrenArray(partNumbersCount)
+                childrenArray(partNumbersCount) = childName
+            End If
+            
+        Case "Product"
+            Set childProductDocument = parentProducts.Item(i)
+            childName = childProductDocument.PartNumber
+            If isStringInArray(childName, childrenArray, 1) = False Then
+                partNumbersCount = partNumbersCount + 1
+                ReDim Preserve childrenArray(partNumbersCount)
+                childrenArray(partNumbersCount) = childName
+            End If
+    End Select
+Next
+
+getChildPartNumbers = childrenArray
+
+End Function
+
+Function isStringInArray(ByRef stringToFind As String, ByRef stringArray As Variant, ByRef startingPoint As Integer) As Boolean
+'check that if a string already exists in an array
+Dim i As Integer
+
+If UBound(stringArray) < startingPoint Then
+    isStringInArray = False
+    Exit Function
+    
+End If
+
+
+For i = startingPoint To UBound(stringArray)
+    If StrComp(stringToFind, stringArray(i), vbBinaryCompare) = 0 Then
+        isStringInArray = True
+        Exit Function
+    End If
+Next
+
+End Function
+
+Public Function renameInstances(ByVal parentProduct As Product, ByRef stringPartNumber As String) As Variant
+Dim childProducts As Products
+Dim childCount As Integer
+Dim instancesCount As Integer
+Dim childProduct As Object
+Dim childPartNumber As String
+Dim i As Integer
+Dim privateObject As Object
+
+Set childProducts = parentProduct.ReferenceProduct.Products
+'final pass
+childCount = 0
+For Each childProduct In childProducts
+    childPartNumber = childProduct.PartNumber
+    If StrComp(UCase(childPartNumber), UCase(stringPartNumber), vbBinaryCompare) = 0 Then
+        childCount = childCount + 1
+        childProduct.Name = childPartNumber & "." & childCount
+    End If
+Next
+
+
+End Function
+
+Function preRenameInstances(ByVal parentProduct As Product) As Variant
+'just to avoid name conflicts
+Dim childProducts As Products
+Dim childCount As Integer
+Dim instancesCount As Integer
+Dim childProduct As Object
+Dim childPartNumber As String
+Dim i As Integer
+Dim privateObject As Object
+
+Set childProducts = parentProduct.ReferenceProduct.Products
+'clearance pass
+childCount = 0
+For Each childProduct In childProducts
+    childPartNumber = childProduct.PartNumber
+    childProduct.Name = childProduct.Name & "."
+Next
+
+End Function
+
+'Cristiano Lopes
